@@ -7,6 +7,8 @@ export class OpportunityEngine {
     if (!adapter || !ledger) throw new TypeError("adapter and ledger are required");
     this.adapter = adapter; this.policy = policy; this.ledger = ledger; this.clock = clock;
     this.seen = new Set();
+    this.executionLocks = new Set();
+    this.submitted = new Set();
   }
   async evaluate(input) {
     if (this.seen.has(input.id)) return { duplicate: true, candidate: null };
@@ -29,13 +31,22 @@ export class OpportunityEngine {
   }
   async execute(evaluated, { liveAuthorization } = {}) {
     if (!evaluated?.approved || evaluated.candidate?.state !== "approved") throw new Error("Only approved candidates can execute");
+    const id = evaluated.candidate.id;
+    if (this.submitted.has(id) || this.executionLocks.has(id)) throw new Error("Candidate execution already attempted");
     if (liveAuthorization !== this.adapter.liveAuthorizationToken) throw new Error("Live execution authorization missing");
     if (this.adapter.mode !== "live") throw new Error("Adapter is not in live mode");
-    const fresh = await this.adapter.revalidate(evaluated.candidate, evaluated.quote);
-    if (!fresh?.valid) throw new Error("Pre-execution revalidation failed");
-    const result = await this.adapter.execute(evaluated.candidate, evaluated.quote);
-    if (!result?.submitted || !result.txHash) throw new Error("Adapter did not return a submitted transaction hash");
-    let candidate = transition(evaluated.candidate, "submitted", this.clock());
-    return { candidate, txHash: result.txHash, submittedAt: this.clock() };
+    // Lock synchronously before the first await to prevent concurrent duplicate sends.
+    this.executionLocks.add(id);
+    try {
+      const fresh = await this.adapter.revalidate(evaluated.candidate, evaluated.quote);
+      if (!fresh?.valid) throw new Error("Pre-execution revalidation failed");
+      const result = await this.adapter.execute(evaluated.candidate, evaluated.quote);
+      if (!result?.submitted || !result.txHash) throw new Error("Adapter did not return a submitted transaction hash");
+      this.submitted.add(id);
+      const candidate = transition(evaluated.candidate, "submitted", this.clock());
+      return { candidate, txHash: result.txHash, submittedAt: this.clock() };
+    } finally {
+      this.executionLocks.delete(id);
+    }
   }
 }
