@@ -1,6 +1,6 @@
 const SCALE = 1_000_000n;
 function toMicros(value) {
-  if (typeof value !== "number" || !Number.isFinite(value)) throw new TypeError("Ledger amount must be finite");
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new TypeError("Ledger amount must be finite and non-negative");
   return BigInt(Math.round(value * Number(SCALE)));
 }
 export class Ledger {
