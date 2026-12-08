@@ -86,3 +86,25 @@ test("engine refuses to execute without explicit adapter authorization", async (
   const sent = await engine.execute(r, { liveAuthorization: "explicit-token" });
   assert.equal(sent.txHash, "0xabc");
 });
+
+test("engine prevents duplicate concurrent execution attempts", async () => {
+  let executeCalls = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const adapter = {
+    mode: "live", liveAuthorizationToken: "token",
+    checkEligibility: async () => ({ eligible: true }),
+    quote: async () => ({ executable: true, economics: { grossRevenueUsd: 2, gasCostUsd: .2 } }),
+    simulate: async () => ({ success: true }),
+    revalidate: async () => ({ valid: true }),
+    execute: async () => { executeCalls++; await gate; return { submitted: true, txHash: "0xonce" }; }
+  };
+  const engine = new OpportunityEngine({ adapter, ledger: new Ledger() });
+  const evaluated = await engine.evaluate({ id: "once", chainId: 137, strategy: "keeper", source: "test" });
+  const first = engine.execute(evaluated, { liveAuthorization: "token" });
+  await assert.rejects(engine.execute(evaluated, { liveAuthorization: "token" }), /already attempted/);
+  release();
+  await first;
+  assert.equal(executeCalls, 1);
+  await assert.rejects(engine.execute(evaluated, { liveAuthorization: "token" }), /already attempted/);
+});
