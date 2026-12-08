@@ -1,0 +1,12 @@
+{
+  "name": "walletflow",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Execution-led, multi-chain EVM opportunity engine",
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check src/index.js && node --check src/domain/candidate.js && node --check src/domain/economics.js && node --check src/domain/policy.js && node --check src/core/engine.js && node --check src/adapters/evm-rpc.js"
+  },
+  "engines": { "node": ">=20" }
+}
