@@ -108,3 +108,8 @@ test("engine prevents duplicate concurrent execution attempts", async () => {
   assert.equal(executeCalls, 1);
   await assert.rejects(engine.execute(evaluated, { liveAuthorization: "token" }), /already attempted/);
 });
+
+test("ledger rejects negative amounts instead of allowing profit inflation", () => {
+  const l = new Ledger();
+  assert.throws(() => l.record({ id: "bad", candidateId: "c", kind: "revenue", amountUsd: -5 }), /non-negative/);
+});
